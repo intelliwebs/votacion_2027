@@ -132,7 +132,7 @@
     <span class="badge" id="modoBadge">MODO: INGRESO</span>
     <div class="row">
       <button id="btnVerTV" onclick="verTV()">TV Recinto</button>
-      <button onclick="toggleFullscreen()" style="background:#334155">Pantalla completa</button>
+      <button id="btnFullscreen" onclick="toggleFullscreen()" style="background:#334155">Pantalla completa</button>
       <button onclick="logout()" style="background:#475569">Salir</button>
     </div>
   </div>
@@ -141,7 +141,7 @@
   <div class="card" id="loginCard">
     <h2 style="margin-top:0;">Ingreso con código personal</h2>
     <div class="row">
-      <input id="codigoInput" placeholder="Ingresá tu clave asignada" autocomplete="off" />
+      <input id="codigoInput" type="password" placeholder="Ingresá tu clave asignada" autocomplete="off" />
       <button id="btnLogin" onclick="login()">Ingresar</button>
     </div>
     <p id="loginMsg" style="color:#fca5a5; margin-top:10px; margin-bottom:0;"></p>
@@ -308,9 +308,11 @@
       } catch (_) {}
     }
     usuario = null;
+    document.getElementById("codigoInput").value = "";
     document.body.classList.remove("tv-kiosk");
     hide("dipCard"); hide("presCard"); hide("tvCard"); hide("listaPresentesBox");
     show("btnVerTV");
+    show("btnFullscreen");
     show("loginCard");
     document.getElementById("modoBadge").textContent = "MODO: INGRESO";
   };
@@ -455,6 +457,7 @@
       msg.textContent = "";
       hide("loginCard");
       hide("btnVerTV");
+      hide("btnFullscreen");
 
       if (usuario.tipo === "DIPUTADO") {
         await set(ref(db, `presencia/${usuario.legajo}`), {

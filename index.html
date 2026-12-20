@@ -252,6 +252,7 @@
   let votosRefActual = null;
   let actaEnProcesoId = null;
   let ordenDiaItems = [];
+  let presenciaEscuchando = false;
 
   const show = (id) => document.getElementById(id).classList.remove("hidden");
   const hide = (id) => document.getElementById(id).classList.add("hidden");
@@ -391,16 +392,26 @@
 
   window.limpiarPresentes = async () => {
     if (!usuario || usuario.tipo !== "PRESIDENTE") return;
-    const presSnap = await get(ref(db, "presencia"));
-    if (presSnap.exists()) {
-      const updates = {};
-      Object.keys(presSnap.val()).forEach((legajo) => {
-        updates[`presencia/${legajo}/presente`] = false;
-      });
-      await update(ref(db), updates);
+    const estadoEl = document.getElementById("actaEstado");
+    try {
+      const presSnap = await get(ref(db, "presencia"));
+      if (presSnap.exists()) {
+        const data = presSnap.val();
+        const writes = Object.entries(data).map(([legajo, p]) =>
+          set(ref(db, `presencia/${legajo}`), {
+            presente: false,
+            nombre: (p && p.nombre) || `Legajo ${legajo}`,
+            ts: Date.now()
+          })
+        );
+        await Promise.all(writes);
+      }
+      document.getElementById("quorumInput").value = 0;
+      renderListaPresentes([]);
+      if (estadoEl) estadoEl.textContent = "Presencia limpiada. Los diputados deben reingresar o refrescar para figurar presentes.";
+    } catch (err) {
+      if (estadoEl) estadoEl.textContent = `No se pudo limpiar presencia (${err.message || "revisá reglas Firebase"}).`;
     }
-    document.getElementById("quorumInput").value = 0;
-    renderListaPresentes([]);
   };
 
   window.login = async () => {
@@ -441,9 +452,26 @@
           <div><strong>${usuario.apellido}, ${usuario.nombre}</strong><br><small style="color:#94a3b8;">PRESIDENCIA · ${usuario.departamento || "Función Legislativa"}</small></div>
         `;
         show("presCard");
+
+        if (!presenciaEscuchando) {
+          presenciaEscuchando = true;
+          onValue(ref(db, "presencia"), (pSnap) => {
+            const lista = pSnap.exists()
+              ? Object.entries(pSnap.val())
+                  .filter(([_, p]) => p && p.presente)
+                  .map(([legajo, p]) => ({ legajo, nombre: p.nombre || `Legajo ${legajo}` }))
+                  .sort((a, b) => a.nombre.localeCompare(b.nombre, "es"))
+              : [];
+            renderListaPresentes(lista);
+            const qInput = document.getElementById("quorumInput");
+            if (qInput && document.activeElement !== qInput) {
+              qInput.value = lista.length;
+            }
+          });
+        }
+
         show("tvCard");
         document.getElementById("modoBadge").textContent = "MODO: PRESIDENCIA";
-        await window.sincronizarPresentes();
         await window.cargarOrdenDia();
         if (sesionActual && sesionActual.estado === "CERRADA" && !sesionActual.acta_guardada) {
           exportarActaSiCorresponde(sesionActual);

@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Votación Legislativa</title>
+  <style>
+    :root { --bg:#0f172a; --card:#1e293b; --txt:#f8fafc; --ok:#16a34a; --no:#dc2626; --abs:#d97706; --acc:#2563eb; }
+    body { margin:0; font-family:system-ui,sans-serif; background:var(--bg); color:var(--txt); }
+    .wrap { max-width:960px; margin:0 auto; padding:20px; }
+    .card { background:var(--card); border-radius:14px; padding:20px; margin-bottom:16px; }
+    .row { display:flex; gap:12px; flex-wrap:wrap; align-items:center; }
+    input, button { font-size:16px; padding:12px 16px; border-radius:10px; border:0; }
+    input { background:#0b1220; color:var(--txt); flex:1; min-width:200px; }
+    button { cursor:pointer; font-weight:700; color:#fff; background:var(--acc); }
+    .btn-ok{background:var(--ok)} .btn-no{background:var(--no)} .btn-abs{background:var(--abs)}
+    .grid3 { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; text-align:center; }
+    .num { font-size:48px; font-weight:800; }
+    .tv-title { font-size:32px; font-weight:800; margin:8px 0 16px; }
+    .badge { display:inline-block; padding:6px 12px; border-radius:999px; font-weight:700; background:#334155; }
+    .hidden { display:none; }
+    .perfil { display:flex; gap:12px; align-items:center; }
+    .perfil img { width:56px; height:56px; border-radius:50%; object-fit:cover; background:#334155; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <div class="row" style="justify-content:space-between; margin-bottom:12px;">
+    <span class="badge" id="modoBadge">MODO: INGRESO</span>
+    <div class="row">
+      <button onclick="verTV()">TV Recinto</button>
+      <button onclick="logout()" style="background:#475569">Salir</button>
+    </div>
+  </div>
+
+  <!-- LOGIN -->
+  <div class="card" id="loginCard">
+    <h2>Ingreso con código personal</h2>
+    <div class="row">
+      <input id="codigoInput" placeholder="Ej: 1111 (diputado) o 1147 (presidencia)" autocomplete="off" />
+      <button id="btnLogin" onclick="login()">Ingresar</button>
+    </div>
+    <p id="loginMsg" style="color:#fca5a5; margin-top:10px;"></p>
+  </div>
+
+  <!-- DIPUTADO -->
+  <div class="card hidden" id="dipCard">
+    <div class="perfil" id="dipPerfil"></div>
+    <hr style="border-color:#334155; margin:16px 0;">
+    <div id="dipEstado">Esperando votación...</div>
+    <h2 id="dipPunto">-</h2>
+    <div class="grid3" id="botonesVoto">
+      <button class="btn-ok" onclick="votar('AFIRMATIVO')">AFIRMATIVO</button>
+      <button class="btn-no" onclick="votar('NEGATIVO')">NEGATIVO</button>
+      <button class="btn-abs" onclick="votar('ABSTENCION')">ABSTENCIÓN</button>
+    </div>
+    <p id="dipConfirmacion" style="margin-top:14px; font-weight:700;"></p>
+  </div>
+
+  <!-- PRESIDENCIA -->
+  <div class="card hidden" id="presCard">
+    <h2>Panel de Presidencia</h2>
+    <div class="row" style="margin-bottom:12px;">
+      <input id="puntoInput" placeholder="Ej: Punto 1 - Expediente 123/2027" />
+      <button class="btn-ok" onclick="abrirVotacion()">Abrir votación</button>
+      <button class="btn-no" onclick="cerrarVotacion('MANUAL_PRESIDENCIA')">Cerrar votación</button>
+    </div>
+    <p id="presInfo"></p>
+  </div>
+
+  <!-- TV -->
+  <div class="card hidden" id="tvCard">
+    <div class="row" style="justify-content:space-between;">
+      <span class="badge" id="tvEstado">EN ESPERA</span>
+      <span id="tvQuorum" style="font-size:20px; font-weight:700;">Votos: 0 / 0</span>
+    </div>
+    <div class="tv-title" id="tvPunto">Sin votación activa</div>
+    <div class="grid3">
+      <div class="card" style="background:#14532d"><div class="num" id="cntOk">0</div><div>AFIRMATIVO</div></div>
+      <div class="card" style="background:#7f1d1d"><div class="num" id="cntNo">0</div><div>NEGATIVO</div></div>
+      <div class="card" style="background:#78350f"><div class="num" id="cntAbs">0</div><div>ABSTENCIÓN</div></div>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+  import { getDatabase, ref, set, update, onValue, runTransaction, get } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+  const EXEC_URL = "https://script.google.com/macros/s/AKfycbzW5Q6yEhZ5Vq2Z4aTg58-GSsYhhYm_kD9fTurfV3u-OP55cle5SrWkNIVwC4lmxT2vyA/exec";
+
+  // REEMPLAZÁ ESTO CON TU CONFIG DE FIREBASE
+  const FIREBASE_CONFIG = {
+    apiKey: "TU_API_KEY",
+    authDomain: "TU_PROYECTO.firebaseapp.com",
+    databaseURL: "https://TU_PROYECTO-default-rtdb.firebaseio.com",
+    projectId: "TU_PROYECTO",
+  };
+
+  const app = initializeApp(FIREBASE_CONFIG);
+  const db = getDatabase(app);
+
+  let usuario = null;
+  let sesionActual = null;
+
+  const show = (id) => document.getElementById(id).classList.remove("hidden");
+  const hide = (id) => document.getElementById(id).classList.add("hidden");
+
+  window.verTV = () => {
+    hide("loginCard"); hide("dipCard"); hide("presCard"); show("tvCard");
+    document.getElementById("modoBadge").textContent = "MODO: TV RECINTO";
+  };
+
+  window.logout = () => {
+    usuario = null;
+    hide("dipCard"); hide("presCard"); hide("tvCard"); show("loginCard");
+    document.getElementById("modoBadge").textContent = "MODO: INGRESO";
+  };
+
+  window.login = async () => {
+    const codigo = document.getElementById("codigoInput").value.trim();
+    const msg = document.getElementById("loginMsg");
+    msg.textContent = "Validando...";
+
+    const res = await fetch(EXEC_URL, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({ action: "login", codigo })
+    });
+    const data = await res.json();
+    if (!data.ok) { msg.textContent = data.error || "Código inválido"; return; }
+
+    usuario = data.usuario;
+    msg.textContent = "";
+    hide("loginCard");
+
+    // Marcar presencia si es diputado
+    if (usuario.tipo === "DIPUTADO") {
+      await set(ref(db, `presencia/${usuario.legajo}`), {
+        presente: true,
+        nombre: `${usuario.apellido}, ${usuario.nombre}`,
+        ts: Date.now()
+      });
+      document.getElementById("dipPerfil").innerHTML = `
+        <img src="${usuario.foto}" onerror="this.style.display='none'" />
+        <div><strong>${usuario.apellido}, ${usuario.nombre}</strong><br><small>${usuario.partido} · ${usuario.departamento}</small></div>
+      `;
+      show("dipCard");
+      show("tvCard");
+      document.getElementById("modoBadge").textContent = "MODO: DIPUTADO";
+    } else {
+      show("presCard");
+      show("tvCard");
+      document.getElementById("modoBadge").textContent = "MODO: PRESIDENCIA";
+    }
+  };
+
+  window.abrirVotacion = async () => {
+    if (!usuario || usuario.tipo !== "PRESIDENTE") return;
+    const punto = document.getElementById("puntoInput").value.trim() || "Punto sin título";
+    const presSnap = await get(ref(db, "presencia"));
+    const presentes = presSnap.exists()
+      ? Object.values(presSnap.val()).filter(p => p.presente).length
+      : 36;
+
+    const id = "vot_" + Date.now();
+    await set(ref(db, "votacion_actual"), {
+      id,
+      punto,
+      estado: "ABIERTA",
+      total_presentes: presentes,
+      motivo_cierre: "",
+      abierta_en: Date.now()
+    });
+  };
+
+  window.cerrarVotacion = async (motivo = "MANUAL_PRESIDENCIA") => {
+    if (!usuario || usuario.tipo !== "PRESIDENTE") return;
+    await update(ref(db, "votacion_actual"), { estado: "CERRADA", motivo_cierre: motivo });
+  };
+
+  window.votar = async (opcion) => {
+    if (!usuario || usuario.tipo !== "DIPUTADO" || !sesionActual || sesionActual.estado !== "ABIERTA") return;
+    const votId = sesionActual.id;
+    const votoRef = ref(db, `votos/${votId}/${usuario.legajo}`);
+
+    const prev = await get(votoRef);
+    if (prev.exists()) {
+      document.getElementById("dipConfirmacion").textContent = "Ya registraste tu voto en este punto.";
+      return;
+    }
+
+    await set(votoRef, { opcion, ts: Date.now() });
+    document.getElementById("dipConfirmacion").textContent = `Voto registrado: ${opcion}`;
+
+    // Verificar cierre automático si todos los presentes votaron
+    const votosSnap = await get(ref(db, `votos/${votId}`));
+    const cantVotos = votosSnap.exists() ? Object.keys(votosSnap.val()).length : 0;
+    const meta = sesionActual.total_presentes || 36;
+
+    if (cantVotos >= meta) {
+      await runTransaction(ref(db, "votacion_actual"), (curr) => {
+        if (curr && curr.id === votId && curr.estado === "ABIERTA") {
+          curr.estado = "CERRADA";
+          curr.motivo_cierre = "TODOS_VOTARON";
+        }
+        return curr;
+      });
+    }
+  };
+
+  onValue(ref(db, "votacion_actual"), (snap) => {
+    sesionActual = snap.val();
+    if (!sesionActual) return;
+
+    document.getElementById("tvEstado").textContent = sesionActual.estado;
+    document.getElementById("tvPunto").textContent = sesionActual.punto;
+    document.getElementById("dipPunto").textContent = sesionActual.punto;
+
+    const abierta = sesionActual.estado === "ABIERTA";
+    document.getElementById("dipEstado").textContent = abierta
+      ? "VOTACIÓN ABIERTA — Emití tu voto"
+      : `VOTACIÓN CERRADA ${sesionActual.motivo_cierre ? "(" + sesionActual.motivo_cierre + ")" : ""}`;
+    document.getElementById("botonesVoto").style.opacity = abierta ? "1" : "0.4";
+    document.getElementById("botonesVoto").style.pointerEvents = abierta ? "auto" : "none";
+    if (abierta) document.getElementById("dipConfirmacion").textContent = "";
+
+    onValue(ref(db, `votos/${sesionActual.id}`), (vSnap) => {
+      const votos = vSnap.exists() ? Object.values(vSnap.val()) : [];
+      const ok = votos.filter(v => v.opcion === "AFIRMATIVO").length;
+      const no = votos.filter(v => v.opcion === "NEGATIVO").length;
+      const abs = votos.filter(v => v.opcion === "ABSTENCION").length;
+
+      document.getElementById("cntOk").textContent = ok;
+      document.getElementById("cntNo").textContent = no;
+      document.getElementById("cntAbs").textContent = abs;
+      document.getElementById("tvQuorum").textContent = `Votos: ${votos.length} / ${sesionActual.total_presentes || 0}`;
+      document.getElementById("presInfo").textContent =
+        `Estado: ${sesionActual.estado} | Votos emitidos: ${votos.length} de ${sesionActual.total_presentes || 0} presentes`;
+    }, { onlyOnce: false });
+  });
+</script>
+</body>
+</html>

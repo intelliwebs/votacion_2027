@@ -19,8 +19,8 @@
 
     .card { background:var(--card); border-radius:16px; padding:22px; margin-bottom:16px; border:1px solid #334155; }
     .row { display:flex; gap:12px; flex-wrap:wrap; align-items:center; }
-    input, button { font-size:16px; padding:12px 16px; border-radius:10px; border:0; }
-    input { background:#0b1220; color:var(--txt); flex:1; min-width:200px; border:1px solid #334155; }
+    input, select, button { font-size:16px; padding:12px 16px; border-radius:10px; border:0; }
+    input, select { background:#0b1220; color:var(--txt); flex:1; min-width:200px; border:1px solid #334155; }
     input[type="number"] { max-width:130px; min-width:100px; }
     button { cursor:pointer; font-weight:700; color:#fff; background:var(--acc); transition:filter .15s; }
     button:hover { filter:brightness(1.1); }
@@ -33,12 +33,21 @@
     .badge { display:inline-block; padding:6px 14px; border-radius:999px; font-weight:700; background:#334155; font-size:14px; letter-spacing:0.5px; }
     .hidden { display:none !important; }
     .perfil { display:flex; gap:14px; align-items:center; }
-    .perfil img { width:58px; height:58px; border-radius:50%; object-fit:cover; background:#334155; }
+    .perfil img { width:62px; height:62px; border-radius:50%; object-fit:cover; background:#334155; border:2px solid #475569; }
 
     /* Lista de presentes */
     .lista-pres { margin-top:14px; background:#0b1220; border:1px solid #334155; border-radius:12px; padding:14px; }
     .lista-pres ul { list-style:none; padding:0; margin:8px 0 0; display:grid; grid-template-columns:repeat(auto-fill,minmax(240px,1fr)); gap:8px; }
     .lista-pres li { background:#1e293b; padding:8px 12px; border-radius:8px; font-size:14px; display:flex; justify-content:space-between; }
+
+    /* Orden del día (lectura) */
+    details.odd-box { margin-top:16px; background:#0b1220; border:1px solid #334155; border-radius:12px; padding:12px 14px; }
+    details.odd-box summary { cursor:pointer; font-weight:700; font-size:15px; }
+    .odd-list { list-style:none; padding:0; margin:12px 0 0; display:flex; flex-direction:column; gap:8px; max-height:260px; overflow-y:auto; }
+    .odd-item { background:#1e293b; padding:10px 12px; border-radius:8px; font-size:14px; display:flex; justify-content:space-between; gap:10px; align-items:flex-start; }
+    .odd-item small { color:var(--muted); display:block; margin-top:2px; }
+    .odd-tag { font-size:11px; font-weight:700; padding:4px 8px; border-radius:999px; background:#334155; white-space:nowrap; }
+    .odd-tag.tratado { background:#14532d; color:#bbf7d0; }
 
     /* Modo TV limpio y centrado en Fullscreen / Kiosco */
     body.tv-kiosk .topbar,
@@ -147,13 +156,34 @@
       <button class="btn-abs" onclick="votar('ABSTENCION')">ABSTENCIÓN</button>
     </div>
     <p id="dipConfirmacion" style="margin-top:14px; font-weight:700; margin-bottom:0;"></p>
+
+    <details class="odd-box" id="dipOddDetails">
+      <summary>Ver Orden del Día (solo lectura)</summary>
+      <div class="row" style="margin-top:10px; justify-content:flex-end;">
+        <button onclick="cargarOrdenDia()" style="padding:6px 12px; font-size:13px; background:#334155;">Actualizar</button>
+      </div>
+      <ul class="odd-list" id="dipOddList">
+        <li class="odd-item"><span>Cargando orden del día...</span></li>
+      </ul>
+    </details>
   </div>
 
   <!-- PRESIDENCIA -->
   <div class="card hidden" id="presCard">
-    <h2 style="margin-top:0;">Panel de Presidencia</h2>
+    <div class="perfil" id="presPerfil" style="margin-bottom:14px;"></div>
+    <hr style="border-color:#334155; margin:14px 0 16px;">
+    <h2 style="margin-top:0; margin-bottom:12px;">Panel de Presidencia</h2>
+
+    <!-- Selector rápido opcional (NO bloquea edición manual ni puntos salteados) -->
     <div class="row" style="margin-bottom:12px;">
-      <input id="puntoInput" placeholder="Ej: Punto 1 - Expediente 123/2027" />
+      <select id="oddSelect" onchange="seleccionarPuntoOdd()">
+        <option value="">-- Cargar punto desde Orden del Día (opcional) --</option>
+      </select>
+      <button onclick="cargarOrdenDia()" style="background:#334155">Actualizar O.D.</button>
+    </div>
+
+    <div class="row" style="margin-bottom:12px;">
+      <input id="puntoInput" placeholder="Escribí o editá el punto / moción sobre tablas..." />
       <input id="quorumInput" type="number" min="1" max="36" placeholder="Presentes" title="Cantidad de presentes para este punto" />
       <button onclick="sincronizarPresentes()" style="background:#334155">Auto presentes</button>
       <button onclick="toggleListaPresentes()" style="background:#475569">Ver presentes</button>
@@ -205,7 +235,7 @@
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
   import { getDatabase, ref, set, update, onValue, off, runTransaction, get } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
-  const EXEC_URL = "https://script.google.com/macros/s/AKfycbzW5Q6yEhZ5Vq2Z4aTg58-GSsYhhYm_kD9fTurfV3u-OP55cle5SrWkNIVwC4lmxT2vyA/exec";
+  const EXEC_URL = "https://script.google.com/macros/s/AKfycbw4Dbvgwdq0ZkPo2dF3zphKnn9_a6GoBf-M_EtYFBSuQR6QqsiNbdpoXOIavnzHCLfkmA/exec";
 
   const FIREBASE_CONFIG = {
     apiKey: "AIzaSyABm7UGS9-pmmq61Saz5EoiR65Tre95LDY",
@@ -221,6 +251,7 @@
   let sesionActual = null;
   let votosRefActual = null;
   let actaEnProcesoId = null;
+  let ordenDiaItems = [];
 
   const show = (id) => document.getElementById(id).classList.remove("hidden");
   const hide = (id) => document.getElementById(id).classList.add("hidden");
@@ -261,6 +292,56 @@
     document.body.classList.remove("tv-kiosk");
     hide("dipCard"); hide("presCard"); hide("tvCard"); hide("listaPresentesBox"); show("loginCard");
     document.getElementById("modoBadge").textContent = "MODO: INGRESO";
+  };
+
+  window.cargarOrdenDia = async () => {
+    const ulDip = document.getElementById("dipOddList");
+    const sel = document.getElementById("oddSelect");
+    try {
+      const res = await fetch(EXEC_URL, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({ action: "obtenerOrdenDia" })
+      });
+      const data = await res.json();
+      ordenDiaItems = Array.isArray(data.items) ? data.items : [];
+
+      if (sel) {
+        sel.innerHTML = `<option value="">-- Cargar punto desde Orden del Día (opcional) --</option>` +
+          ordenDiaItems.map((it, idx) =>
+            `<option value="${idx}">Punto ${it.numero} (${it.expediente || "s/exp"}) — ${it.titulo}</option>`
+          ).join("");
+      }
+
+      if (ulDip) {
+        if (ordenDiaItems.length === 0) {
+          ulDip.innerHTML = `<li class="odd-item"><span style="color:#94a3b8;">No hay puntos cargados en el Orden del Día.</span></li>`;
+        } else {
+          ulDip.innerHTML = ordenDiaItems.map(it => `
+            <li class="odd-item">
+              <div>
+                <strong>Punto ${it.numero}:</strong> ${it.titulo}
+                ${it.expediente ? `<small>${it.expediente}</small>` : ""}
+              </div>
+              <span class="odd-tag ${it.estado === "TRATADO" ? "tratado" : ""}">${it.estado || "PENDIENTE"}</span>
+            </li>
+          `).join("");
+        }
+      }
+    } catch (_) {
+      if (ulDip) {
+        ulDip.innerHTML = `<li class="odd-item"><span style="color:#fca5a5;">No se pudo cargar el Orden del Día.</span></li>`;
+      }
+    }
+  };
+
+  window.seleccionarPuntoOdd = () => {
+    const idx = document.getElementById("oddSelect").value;
+    if (idx === "") return;
+    const it = ordenDiaItems[Number(idx)];
+    if (!it) return;
+    const expTxt = it.expediente ? ` (${it.expediente})` : "";
+    document.getElementById("puntoInput").value = `Punto ${it.numero}${expTxt} — ${it.titulo}`;
   };
 
   async function obtenerPresentes() {
@@ -353,11 +434,17 @@
         show("dipCard");
         show("tvCard");
         document.getElementById("modoBadge").textContent = "MODO: DIPUTADO";
+        window.cargarOrdenDia();
       } else {
+        document.getElementById("presPerfil").innerHTML = `
+          <img src="${usuario.foto}" onerror="this.style.display='none'" />
+          <div><strong>${usuario.apellido}, ${usuario.nombre}</strong><br><small style="color:#94a3b8;">PRESIDENCIA · ${usuario.departamento || "Función Legislativa"}</small></div>
+        `;
         show("presCard");
         show("tvCard");
         document.getElementById("modoBadge").textContent = "MODO: PRESIDENCIA";
         await window.sincronizarPresentes();
+        await window.cargarOrdenDia();
         if (sesionActual && sesionActual.estado === "CERRADA" && !sesionActual.acta_guardada) {
           exportarActaSiCorresponde(sesionActual);
         }

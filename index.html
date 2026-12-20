@@ -12,7 +12,9 @@
     .row { display:flex; gap:12px; flex-wrap:wrap; align-items:center; }
     input, button { font-size:16px; padding:12px 16px; border-radius:10px; border:0; }
     input { background:#0b1220; color:var(--txt); flex:1; min-width:200px; }
+    input[type="number"] { max-width:140px; min-width:110px; }
     button { cursor:pointer; font-weight:700; color:#fff; background:var(--acc); }
+    button:disabled { opacity:0.5; cursor:not-allowed; }
     .btn-ok{background:var(--ok)} .btn-no{background:var(--no)} .btn-abs{background:var(--abs)}
     .grid3 { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; text-align:center; }
     .num { font-size:48px; font-weight:800; }
@@ -21,14 +23,24 @@
     .hidden { display:none; }
     .perfil { display:flex; gap:12px; align-items:center; }
     .perfil img { width:56px; height:56px; border-radius:50%; object-fit:cover; background:#334155; }
+
+    /* Modo TV limpio (kiosco / pantalla completa) */
+    body.tv-kiosk .topbar,
+    body.tv-kiosk #loginCard,
+    body.tv-kiosk #dipCard,
+    body.tv-kiosk #presCard { display:none !important; }
+    body.tv-kiosk .wrap { max-width:1280px; padding:32px; }
+    body.tv-kiosk .tv-title { font-size:48px; }
+    body.tv-kiosk .num { font-size:84px; line-height:1.05; }
   </style>
 </head>
 <body>
 <div class="wrap">
-  <div class="row" style="justify-content:space-between; margin-bottom:12px;">
+  <div class="row topbar" style="justify-content:space-between; margin-bottom:12px;">
     <span class="badge" id="modoBadge">MODO: INGRESO</span>
     <div class="row">
       <button onclick="verTV()">TV Recinto</button>
+      <button onclick="toggleFullscreen()" style="background:#334155">Pantalla completa</button>
       <button onclick="logout()" style="background:#475569">Salir</button>
     </div>
   </div>
@@ -37,7 +49,7 @@
   <div class="card" id="loginCard">
     <h2>Ingreso con código personal</h2>
     <div class="row">
-      <input id="codigoInput" placeholder="Ej: 1111 (diputado) o 1147 (presidencia)" autocomplete="off" />
+      <input id="codigoInput" placeholder="Ingresá tu clave asignada" autocomplete="off" />
       <button id="btnLogin" onclick="login()">Ingresar</button>
     </div>
     <p id="loginMsg" style="color:#fca5a5; margin-top:10px;"></p>
@@ -62,10 +74,14 @@
     <h2>Panel de Presidencia</h2>
     <div class="row" style="margin-bottom:12px;">
       <input id="puntoInput" placeholder="Ej: Punto 1 - Expediente 123/2027" />
+      <input id="quorumInput" type="number" min="1" max="36" placeholder="Presentes" title="Cantidad de presentes para este punto" />
+      <button onclick="sincronizarPresentes()" style="background:#334155">Auto presentes</button>
       <button class="btn-ok" onclick="abrirVotacion()">Abrir votación</button>
       <button class="btn-no" onclick="cerrarVotacion('MANUAL_PRESIDENCIA')">Cerrar votación</button>
+      <button id="btnActa" onclick="reintentarActa()" style="background:#0f766e">Guardar / Reintentar acta</button>
     </div>
     <p id="presInfo"></p>
+    <p id="actaEstado" style="color:#93c5fd; font-weight:700;"></p>
   </div>
 
   <!-- TV -->
@@ -85,16 +101,16 @@
 
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-  import { getDatabase, ref, set, update, onValue, runTransaction, get } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+  import { getDatabase, ref, set, update, onValue, off, runTransaction, get } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
   const EXEC_URL = "https://script.google.com/macros/s/AKfycbzW5Q6yEhZ5Vq2Z4aTg58-GSsYhhYm_kD9fTurfV3u-OP55cle5SrWkNIVwC4lmxT2vyA/exec";
 
   // REEMPLAZÁ ESTO CON TU CONFIG DE FIREBASE
   const FIREBASE_CONFIG = {
-    apiKey: "TU_API_KEY",
-    authDomain: "TU_PROYECTO.firebaseapp.com",
-    databaseURL: "https://TU_PROYECTO-default-rtdb.firebaseio.com",
-    projectId: "TU_PROYECTO",
+    apiKey: "AIzaSyABm7UGS9-pmmq61Saz5EoiR65Tre95LDY",
+    authDomain: "votacion-recinto-2027.firebaseapp.com",
+    databaseURL: "https://votacion-recinto-2027-default-rtdb.firebaseio.com",
+    projectId: "votacion-recinto-2027",
   };
 
   const app = initializeApp(FIREBASE_CONFIG);
@@ -102,9 +118,27 @@
 
   let usuario = null;
   let sesionActual = null;
+  let votosRefActual = null;
+  let actaEnProcesoId = null;
 
   const show = (id) => document.getElementById(id).classList.remove("hidden");
   const hide = (id) => document.getElementById(id).classList.add("hidden");
+
+  const params = new URLSearchParams(window.location.search);
+  if (params.get("modo") === "tv") {
+    document.body.classList.add("tv-kiosk");
+    show("tvCard");
+  }
+
+  window.toggleFullscreen = async () => {
+    try {
+      if (!document.fullscreenElement) {
+        await document.documentElement.requestFullscreen();
+      } else {
+        await document.exitFullscreen();
+      }
+    } catch (_) {}
+  };
 
   window.verTV = () => {
     hide("loginCard"); hide("dipCard"); hide("presCard"); show("tvCard");
@@ -113,8 +147,21 @@
 
   window.logout = () => {
     usuario = null;
+    document.body.classList.remove("tv-kiosk");
     hide("dipCard"); hide("presCard"); hide("tvCard"); show("loginCard");
     document.getElementById("modoBadge").textContent = "MODO: INGRESO";
+  };
+
+  async function contarPresentes() {
+    const presSnap = await get(ref(db, "presencia"));
+    return presSnap.exists()
+      ? Object.values(presSnap.val()).filter(p => p && p.presente).length
+      : 36;
+  }
+
+  window.sincronizarPresentes = async () => {
+    const presentes = await contarPresentes();
+    document.getElementById("quorumInput").value = presentes;
   };
 
   window.login = async () => {
@@ -122,54 +169,61 @@
     const msg = document.getElementById("loginMsg");
     msg.textContent = "Validando...";
 
-    const res = await fetch(EXEC_URL, {
-      method: "POST",
-      headers: { "Content-Type": "text/plain;charset=utf-8" },
-      body: JSON.stringify({ action: "login", codigo })
-    });
-    const data = await res.json();
-    if (!data.ok) { msg.textContent = data.error || "Código inválido"; return; }
-
-    usuario = data.usuario;
-    msg.textContent = "";
-    hide("loginCard");
-
-    // Marcar presencia si es diputado
-    if (usuario.tipo === "DIPUTADO") {
-      await set(ref(db, `presencia/${usuario.legajo}`), {
-        presente: true,
-        nombre: `${usuario.apellido}, ${usuario.nombre}`,
-        ts: Date.now()
+    try {
+      const res = await fetch(EXEC_URL, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({ action: "login", codigo })
       });
-      document.getElementById("dipPerfil").innerHTML = `
-        <img src="${usuario.foto}" onerror="this.style.display='none'" />
-        <div><strong>${usuario.apellido}, ${usuario.nombre}</strong><br><small>${usuario.partido} · ${usuario.departamento}</small></div>
-      `;
-      show("dipCard");
-      show("tvCard");
-      document.getElementById("modoBadge").textContent = "MODO: DIPUTADO";
-    } else {
-      show("presCard");
-      show("tvCard");
-      document.getElementById("modoBadge").textContent = "MODO: PRESIDENCIA";
+      const data = await res.json();
+      if (!data.ok) { msg.textContent = data.error || "Código inválido"; return; }
+
+      usuario = data.usuario;
+      msg.textContent = "";
+      hide("loginCard");
+
+      if (usuario.tipo === "DIPUTADO") {
+        await set(ref(db, `presencia/${usuario.legajo}`), {
+          presente: true,
+          nombre: `${usuario.apellido}, ${usuario.nombre}`,
+          ts: Date.now()
+        });
+        document.getElementById("dipPerfil").innerHTML = `
+          <img src="${usuario.foto}" onerror="this.style.display='none'" />
+          <div><strong>${usuario.apellido}, ${usuario.nombre}</strong><br><small>${usuario.partido} · ${usuario.departamento}</small></div>
+        `;
+        show("dipCard");
+        show("tvCard");
+        document.getElementById("modoBadge").textContent = "MODO: DIPUTADO";
+      } else {
+        show("presCard");
+        show("tvCard");
+        document.getElementById("modoBadge").textContent = "MODO: PRESIDENCIA";
+        await window.sincronizarPresentes();
+        if (sesionActual && sesionActual.estado === "CERRADA" && !sesionActual.acta_guardada) {
+          exportarActaSiCorresponde(sesionActual);
+        }
+      }
+    } catch (err) {
+      msg.textContent = "Error de conexión al validar código.";
     }
   };
 
   window.abrirVotacion = async () => {
     if (!usuario || usuario.tipo !== "PRESIDENTE") return;
     const punto = document.getElementById("puntoInput").value.trim() || "Punto sin título";
-    const presSnap = await get(ref(db, "presencia"));
-    const presentes = presSnap.exists()
-      ? Object.values(presSnap.val()).filter(p => p.presente).length
-      : 36;
+    const manual = Number(document.getElementById("quorumInput").value);
+    const presentes = Number.isFinite(manual) && manual > 0 ? Math.floor(manual) : await contarPresentes();
 
     const id = "vot_" + Date.now();
+    document.getElementById("actaEstado").textContent = "";
     await set(ref(db, "votacion_actual"), {
       id,
       punto,
       estado: "ABIERTA",
       total_presentes: presentes,
       motivo_cierre: "",
+      acta_guardada: false,
       abierta_en: Date.now()
     });
   };
@@ -177,6 +231,16 @@
   window.cerrarVotacion = async (motivo = "MANUAL_PRESIDENCIA") => {
     if (!usuario || usuario.tipo !== "PRESIDENTE") return;
     await update(ref(db, "votacion_actual"), { estado: "CERRADA", motivo_cierre: motivo });
+  };
+
+  window.reintentarActa = async () => {
+    if (!usuario || usuario.tipo !== "PRESIDENTE" || !sesionActual) return;
+    if (sesionActual.estado !== "CERRADA") {
+      document.getElementById("actaEstado").textContent = "Cerrá la votación antes de guardar el acta.";
+      return;
+    }
+    actaEnProcesoId = null;
+    await exportarActaSiCorresponde(sesionActual, true);
   };
 
   window.votar = async (opcion) => {
@@ -193,7 +257,6 @@
     await set(votoRef, { opcion, ts: Date.now() });
     document.getElementById("dipConfirmacion").textContent = `Voto registrado: ${opcion}`;
 
-    // Verificar cierre automático si todos los presentes votaron
     const votosSnap = await get(ref(db, `votos/${votId}`));
     const cantVotos = votosSnap.exists() ? Object.keys(votosSnap.val()).length : 0;
     const meta = sesionActual.total_presentes || 36;
@@ -208,6 +271,53 @@
       });
     }
   };
+
+  async function exportarActaSiCorresponde(vot, forzar = false) {
+    if (!vot || vot.estado !== "CERRADA") return;
+    if (!forzar && vot.acta_guardada) return;
+    if (actaEnProcesoId === vot.id) return;
+    actaEnProcesoId = vot.id;
+
+    const btn = document.getElementById("btnActa");
+    const estadoEl = document.getElementById("actaEstado");
+    if (btn) btn.disabled = true;
+    estadoEl.textContent = "Guardando acta en Google Sheet...";
+
+    try {
+      const votosSnap = await get(ref(db, `votos/${vot.id}`));
+      const votos = votosSnap.exists() ? votosSnap.val() : {};
+
+      const res = await fetch(EXEC_URL, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({
+          action: "guardarActa",
+          acta: {
+            id: vot.id,
+            punto: vot.punto,
+            motivo_cierre: vot.motivo_cierre || "MANUAL_PRESIDENCIA",
+            total_presentes: vot.total_presentes || 0,
+            votos
+          }
+        })
+      });
+
+      const data = await res.json();
+      if (data.ok) {
+        await update(ref(db, "votacion_actual"), { acta_guardada: true });
+        estadoEl.textContent = data.duplicado
+          ? "Acta ya registrada previamente en Sheet."
+          : `Acta guardada en Sheet (${data.totalVotos ?? 0} votos).`;
+      } else {
+        estadoEl.textContent = `Error al guardar acta: ${data.error || "desconocido"}`;
+      }
+    } catch (err) {
+      estadoEl.textContent = "Sin conexión al guardar acta. Usá 'Guardar / Reintentar acta'.";
+    } finally {
+      actaEnProcesoId = null;
+      if (btn) btn.disabled = false;
+    }
+  }
 
   onValue(ref(db, "votacion_actual"), (snap) => {
     sesionActual = snap.val();
@@ -225,8 +335,13 @@
     document.getElementById("botonesVoto").style.pointerEvents = abierta ? "auto" : "none";
     if (abierta) document.getElementById("dipConfirmacion").textContent = "";
 
-    onValue(ref(db, `votos/${sesionActual.id}`), (vSnap) => {
-      const votos = vSnap.exists() ? Object.values(vSnap.val()) : [];
+    if (votosRefActual) off(votosRefActual);
+    votosRefActual = ref(db, `votos/${sesionActual.id}`);
+
+    onValue(votosRefActual, (vSnap) => {
+      const votos = vSnap.exists()
+        ? Object.values(vSnap.val()).filter(v => v && typeof v === "object" && v.opcion)
+        : [];
       const ok = votos.filter(v => v.opcion === "AFIRMATIVO").length;
       const no = votos.filter(v => v.opcion === "NEGATIVO").length;
       const abs = votos.filter(v => v.opcion === "ABSTENCION").length;
@@ -237,7 +352,11 @@
       document.getElementById("tvQuorum").textContent = `Votos: ${votos.length} / ${sesionActual.total_presentes || 0}`;
       document.getElementById("presInfo").textContent =
         `Estado: ${sesionActual.estado} | Votos emitidos: ${votos.length} de ${sesionActual.total_presentes || 0} presentes`;
-    }, { onlyOnce: false });
+    });
+
+    if (sesionActual.estado === "CERRADA" && !sesionActual.acta_guardada && usuario?.tipo === "PRESIDENTE") {
+      exportarActaSiCorresponde(sesionActual);
+    }
   });
 </script>
 </body>

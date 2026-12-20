@@ -31,6 +31,9 @@
     .tv-label { font-size:14px; font-weight:700; letter-spacing:1px; color:var(--muted); text-transform:uppercase; margin-top:12px; }
     .tv-title { font-size:34px; font-weight:800; margin:6px 0 20px; line-height:1.2; }
     .badge { display:inline-block; padding:6px 14px; border-radius:999px; font-weight:700; background:#334155; font-size:14px; letter-spacing:0.5px; }
+    .quorum-pill { display:inline-flex; align-items:center; gap:8px; padding:7px 14px; border-radius:999px; font-weight:700; font-size:14px; border:1px solid #475569; background:#0b1220; }
+    .quorum-pill.ok { border-color:#16a34a; color:#86efac; background:rgba(22,163,74,0.14); }
+    .quorum-pill.warn { border-color:#d97706; color:#fcd34d; background:rgba(217,119,6,0.14); }
     .hidden { display:none !important; }
     .perfil { display:flex; gap:14px; align-items:center; }
     .perfil img { width:62px; height:62px; border-radius:50%; object-fit:cover; background:#334155; border:2px solid #475569; }
@@ -128,7 +131,7 @@
   <div class="row topbar" style="justify-content:space-between; margin-bottom:14px;">
     <span class="badge" id="modoBadge">MODO: INGRESO</span>
     <div class="row">
-      <button onclick="verTV()">TV Recinto</button>
+      <button id="btnVerTV" onclick="verTV()">TV Recinto</button>
       <button onclick="toggleFullscreen()" style="background:#334155">Pantalla completa</button>
       <button onclick="logout()" style="background:#475569">Salir</button>
     </div>
@@ -172,7 +175,10 @@
   <div class="card hidden" id="presCard">
     <div class="perfil" id="presPerfil" style="margin-bottom:14px;"></div>
     <hr style="border-color:#334155; margin:14px 0 16px;">
-    <h2 style="margin-top:0; margin-bottom:12px;">Panel de Presidencia</h2>
+    <div class="row" style="justify-content:space-between; margin-bottom:12px;">
+      <h2 style="margin:0;">Panel de Presidencia</h2>
+      <span class="quorum-pill warn" id="quorumBadge">Quórum: 0 / 36 · SIN QUÓRUM</span>
+    </div>
 
     <!-- Selector rápido opcional (NO bloquea edición manual ni puntos salteados) -->
     <div class="row" style="margin-bottom:12px;">
@@ -244,6 +250,9 @@
     projectId: "votacion-recinto-2027",
   };
 
+  const TOTAL_BANCAS = 36;
+  const QUORUM_MINIMO = 19; // Mayoría absoluta sobre 36
+
   const app = initializeApp(FIREBASE_CONFIG);
   const db = getDatabase(app);
 
@@ -260,7 +269,16 @@
   const params = new URLSearchParams(window.location.search);
   if (params.get("modo") === "tv") {
     document.body.classList.add("tv-kiosk");
+    hide("btnVerTV");
     show("tvCard");
+  }
+
+  function actualizarIndicadorQuorum(cantidad) {
+    const badge = document.getElementById("quorumBadge");
+    if (!badge) return;
+    const hayQuorum = cantidad >= QUORUM_MINIMO;
+    badge.className = `quorum-pill ${hayQuorum ? "ok" : "warn"}`;
+    badge.textContent = `Quórum: ${cantidad} / ${TOTAL_BANCAS} · ${hayQuorum ? "CON QUÓRUM" : "SIN QUÓRUM"}`;
   }
 
   window.toggleFullscreen = async () => {
@@ -275,7 +293,7 @@
   };
 
   window.verTV = () => {
-    hide("loginCard"); hide("dipCard"); hide("presCard"); show("tvCard");
+    hide("loginCard"); hide("dipCard"); hide("presCard"); hide("btnVerTV"); show("tvCard");
     document.getElementById("modoBadge").textContent = "MODO: TV RECINTO";
   };
 
@@ -291,7 +309,9 @@
     }
     usuario = null;
     document.body.classList.remove("tv-kiosk");
-    hide("dipCard"); hide("presCard"); hide("tvCard"); hide("listaPresentesBox"); show("loginCard");
+    hide("dipCard"); hide("presCard"); hide("tvCard"); hide("listaPresentesBox");
+    show("btnVerTV");
+    show("loginCard");
     document.getElementById("modoBadge").textContent = "MODO: INGRESO";
   };
 
@@ -358,6 +378,7 @@
   window.sincronizarPresentes = async () => {
     const lista = await obtenerPresentes();
     document.getElementById("quorumInput").value = lista.length;
+    actualizarIndicadorQuorum(lista.length);
     if (!document.getElementById("listaPresentesBox").classList.contains("hidden")) {
       renderListaPresentes(lista);
     }
@@ -365,6 +386,7 @@
 
   window.cargarListaPresentes = async () => {
     const lista = await obtenerPresentes();
+    actualizarIndicadorQuorum(lista.length);
     renderListaPresentes(lista);
   };
 
@@ -407,6 +429,7 @@
         await Promise.all(writes);
       }
       document.getElementById("quorumInput").value = 0;
+      actualizarIndicadorQuorum(0);
       renderListaPresentes([]);
       if (estadoEl) estadoEl.textContent = "Presencia limpiada. Los diputados deben reingresar o refrescar para figurar presentes.";
     } catch (err) {
@@ -431,6 +454,7 @@
       usuario = data.usuario;
       msg.textContent = "";
       hide("loginCard");
+      hide("btnVerTV");
 
       if (usuario.tipo === "DIPUTADO") {
         await set(ref(db, `presencia/${usuario.legajo}`), {
@@ -463,6 +487,7 @@
                   .sort((a, b) => a.nombre.localeCompare(b.nombre, "es"))
               : [];
             renderListaPresentes(lista);
+            actualizarIndicadorQuorum(lista.length);
             const qInput = document.getElementById("quorumInput");
             if (qInput && document.activeElement !== qInput) {
               qInput.value = lista.length;
@@ -532,7 +557,7 @@
 
     const votosSnap = await get(ref(db, `votos/${votId}`));
     const cantVotos = votosSnap.exists() ? Object.keys(votosSnap.val()).length : 0;
-    const meta = sesionActual.total_presentes || 36;
+    const meta = sesionActual.total_presentes || TOTAL_BANCAS;
 
     if (cantVotos >= meta) {
       await runTransaction(ref(db, "votacion_actual"), (curr) => {

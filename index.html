@@ -3,40 +3,120 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Votación Legislativa</title>
+  <title>Función Legislativa — Votación</title>
   <style>
-    :root { --bg:#0f172a; --card:#1e293b; --txt:#f8fafc; --ok:#16a34a; --no:#dc2626; --abs:#d97706; --acc:#2563eb; }
-    body { margin:0; font-family:system-ui,sans-serif; background:var(--bg); color:var(--txt); }
-    .wrap { max-width:960px; margin:0 auto; padding:20px; }
-    .card { background:var(--card); border-radius:14px; padding:20px; margin-bottom:16px; }
+    :root { --bg:#0f172a; --card:#1e293b; --txt:#f8fafc; --muted:#94a3b8; --ok:#16a34a; --no:#dc2626; --abs:#d97706; --acc:#2563eb; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--txt); min-height:100vh; }
+    .wrap { max-width:980px; margin:0 auto; padding:20px; }
+
+    /* Encabezado institucional */
+    .inst-header { display:flex; align-items:center; justify-content:center; gap:16px; margin-bottom:16px; padding:12px 16px; background:rgba(30,41,59,0.75); border-radius:14px; border:1px solid #334155; }
+    .inst-header img { height:64px; width:auto; object-fit:contain; }
+    .inst-titles { display:flex; flex-direction:column; line-height:1.15; }
+    .inst-titles .t1 { font-size:24px; font-weight:800; letter-spacing:1.2px; text-transform:uppercase; }
+    .inst-titles .t2 { font-size:15px; font-weight:500; color:var(--muted); margin-top:2px; }
+
+    .card { background:var(--card); border-radius:16px; padding:22px; margin-bottom:16px; border:1px solid #334155; }
     .row { display:flex; gap:12px; flex-wrap:wrap; align-items:center; }
     input, button { font-size:16px; padding:12px 16px; border-radius:10px; border:0; }
-    input { background:#0b1220; color:var(--txt); flex:1; min-width:200px; }
-    input[type="number"] { max-width:140px; min-width:110px; }
-    button { cursor:pointer; font-weight:700; color:#fff; background:var(--acc); }
+    input { background:#0b1220; color:var(--txt); flex:1; min-width:200px; border:1px solid #334155; }
+    input[type="number"] { max-width:130px; min-width:100px; }
+    button { cursor:pointer; font-weight:700; color:#fff; background:var(--acc); transition:filter .15s; }
+    button:hover { filter:brightness(1.1); }
     button:disabled { opacity:0.5; cursor:not-allowed; }
     .btn-ok{background:var(--ok)} .btn-no{background:var(--no)} .btn-abs{background:var(--abs)}
-    .grid3 { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; text-align:center; }
-    .num { font-size:48px; font-weight:800; }
-    .tv-title { font-size:32px; font-weight:800; margin:8px 0 16px; }
-    .badge { display:inline-block; padding:6px 12px; border-radius:999px; font-weight:700; background:#334155; }
-    .hidden { display:none; }
-    .perfil { display:flex; gap:12px; align-items:center; }
-    .perfil img { width:56px; height:56px; border-radius:50%; object-fit:cover; background:#334155; }
+    .grid3 { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; text-align:center; }
+    .num { font-size:52px; font-weight:800; }
+    .tv-label { font-size:14px; font-weight:700; letter-spacing:1px; color:var(--muted); text-transform:uppercase; margin-top:12px; }
+    .tv-title { font-size:34px; font-weight:800; margin:6px 0 20px; line-height:1.2; }
+    .badge { display:inline-block; padding:6px 14px; border-radius:999px; font-weight:700; background:#334155; font-size:14px; letter-spacing:0.5px; }
+    .hidden { display:none !important; }
+    .perfil { display:flex; gap:14px; align-items:center; }
+    .perfil img { width:58px; height:58px; border-radius:50%; object-fit:cover; background:#334155; }
 
-    /* Modo TV limpio (kiosco / pantalla completa) */
+    /* Lista de presentes */
+    .lista-pres { margin-top:14px; background:#0b1220; border:1px solid #334155; border-radius:12px; padding:14px; }
+    .lista-pres ul { list-style:none; padding:0; margin:8px 0 0; display:grid; grid-template-columns:repeat(auto-fill,minmax(240px,1fr)); gap:8px; }
+    .lista-pres li { background:#1e293b; padding:8px 12px; border-radius:8px; font-size:14px; display:flex; justify-content:space-between; }
+
+    /* Modo TV limpio y centrado en Fullscreen / Kiosco */
     body.tv-kiosk .topbar,
     body.tv-kiosk #loginCard,
     body.tv-kiosk #dipCard,
-    body.tv-kiosk #presCard { display:none !important; }
-    body.tv-kiosk .wrap { max-width:1280px; padding:32px; }
-    body.tv-kiosk .tv-title { font-size:48px; }
-    body.tv-kiosk .num { font-size:84px; line-height:1.05; }
+    body.tv-kiosk #presCard,
+    :fullscreen .topbar,
+    :fullscreen #loginCard,
+    :fullscreen #dipCard,
+    :fullscreen #presCard { display:none !important; }
+
+    body.tv-kiosk .wrap,
+    :fullscreen .wrap {
+      max-width:1400px;
+      min-height:100vh;
+      display:flex;
+      flex-direction:column;
+      justify-content:center;
+      padding:36px 40px;
+    }
+
+    body.tv-kiosk .inst-header,
+    :fullscreen .inst-header {
+      background:transparent;
+      border:0;
+      margin-bottom:24px;
+    }
+    body.tv-kiosk .inst-header img,
+    :fullscreen .inst-header img { height:90px; }
+    body.tv-kiosk .inst-titles .t1,
+    :fullscreen .inst-titles .t1 { font-size:34px; }
+    body.tv-kiosk .inst-titles .t2,
+    :fullscreen .inst-titles .t2 { font-size:20px; }
+
+    body.tv-kiosk #tvCard,
+    :fullscreen #tvCard {
+      display:block !important;
+      padding:40px 44px;
+      text-align:center;
+    }
+    body.tv-kiosk .badge,
+    :fullscreen .badge { font-size:18px; padding:10px 22px; }
+    body.tv-kiosk #tvQuorum,
+    :fullscreen #tvQuorum { font-size:26px !important; }
+    body.tv-kiosk .tv-label,
+    :fullscreen .tv-label { font-size:16px; margin-top:22px; }
+    body.tv-kiosk .tv-title,
+    :fullscreen .tv-title {
+      font-size:clamp(36px, 4.2vw, 62px);
+      margin:10px 0 32px;
+      padding:18px 24px;
+      background:#0b1220;
+      border-radius:14px;
+      border:1px solid #334155;
+    }
+    body.tv-kiosk .grid3,
+    :fullscreen .grid3 { gap:24px; }
+    body.tv-kiosk .grid3 .card,
+    :fullscreen .grid3 .card { padding:34px 20px; margin-bottom:0; }
+    body.tv-kiosk .num,
+    :fullscreen .num { font-size:clamp(72px, 8vw, 128px); line-height:1.05; }
+    body.tv-kiosk .grid3 .card > div:last-child,
+    :fullscreen .grid3 .card > div:last-child { font-size:24px; font-weight:700; margin-top:8px; letter-spacing:1px; }
   </style>
 </head>
 <body>
 <div class="wrap">
-  <div class="row topbar" style="justify-content:space-between; margin-bottom:12px;">
+  <!-- ENCABEZADO INSTITUCIONAL -->
+  <div class="inst-header">
+    <img src="https://i.postimg.cc/DzZgbrSX/LOGO-LEGISLATURA-2.png" alt="Logo Legislatura" />
+    <div class="inst-titles">
+      <span class="t1">FUNCIÓN LEGISLATIVA</span>
+      <span class="t2">Provincia de La Rioja</span>
+    </div>
+  </div>
+
+  <!-- BARRA SUPERIOR -->
+  <div class="row topbar" style="justify-content:space-between; margin-bottom:14px;">
     <span class="badge" id="modoBadge">MODO: INGRESO</span>
     <div class="row">
       <button onclick="verTV()">TV Recinto</button>
@@ -47,12 +127,12 @@
 
   <!-- LOGIN -->
   <div class="card" id="loginCard">
-    <h2>Ingreso con código personal</h2>
+    <h2 style="margin-top:0;">Ingreso con código personal</h2>
     <div class="row">
       <input id="codigoInput" placeholder="Ingresá tu clave asignada" autocomplete="off" />
       <button id="btnLogin" onclick="login()">Ingresar</button>
     </div>
-    <p id="loginMsg" style="color:#fca5a5; margin-top:10px;"></p>
+    <p id="loginMsg" style="color:#fca5a5; margin-top:10px; margin-bottom:0;"></p>
   </div>
 
   <!-- DIPUTADO -->
@@ -60,28 +140,40 @@
     <div class="perfil" id="dipPerfil"></div>
     <hr style="border-color:#334155; margin:16px 0;">
     <div id="dipEstado">Esperando votación...</div>
-    <h2 id="dipPunto">-</h2>
+    <h2 id="dipPunto" style="margin-top:8px;">-</h2>
     <div class="grid3" id="botonesVoto">
       <button class="btn-ok" onclick="votar('AFIRMATIVO')">AFIRMATIVO</button>
       <button class="btn-no" onclick="votar('NEGATIVO')">NEGATIVO</button>
       <button class="btn-abs" onclick="votar('ABSTENCION')">ABSTENCIÓN</button>
     </div>
-    <p id="dipConfirmacion" style="margin-top:14px; font-weight:700;"></p>
+    <p id="dipConfirmacion" style="margin-top:14px; font-weight:700; margin-bottom:0;"></p>
   </div>
 
   <!-- PRESIDENCIA -->
   <div class="card hidden" id="presCard">
-    <h2>Panel de Presidencia</h2>
+    <h2 style="margin-top:0;">Panel de Presidencia</h2>
     <div class="row" style="margin-bottom:12px;">
       <input id="puntoInput" placeholder="Ej: Punto 1 - Expediente 123/2027" />
       <input id="quorumInput" type="number" min="1" max="36" placeholder="Presentes" title="Cantidad de presentes para este punto" />
       <button onclick="sincronizarPresentes()" style="background:#334155">Auto presentes</button>
+      <button onclick="toggleListaPresentes()" style="background:#475569">Ver presentes</button>
+      <button onclick="limpiarPresentes()" style="background:#7f1d1d">Limpiar presentes</button>
+    </div>
+    <div class="row">
       <button class="btn-ok" onclick="abrirVotacion()">Abrir votación</button>
       <button class="btn-no" onclick="cerrarVotacion('MANUAL_PRESIDENCIA')">Cerrar votación</button>
       <button id="btnActa" onclick="reintentarActa()" style="background:#0f766e">Guardar / Reintentar acta</button>
     </div>
-    <p id="presInfo"></p>
-    <p id="actaEstado" style="color:#93c5fd; font-weight:700;"></p>
+    <p id="presInfo" style="margin-bottom:6px;"></p>
+    <p id="actaEstado" style="color:#93c5fd; font-weight:700; margin:0;"></p>
+
+    <div class="lista-pres hidden" id="listaPresentesBox">
+      <div class="row" style="justify-content:space-between;">
+        <strong id="listaPresentesTitulo">Diputados presentes: 0</strong>
+        <button onclick="cargarListaPresentes()" style="padding:6px 12px; font-size:14px; background:#334155;">Actualizar</button>
+      </div>
+      <ul id="listaPresentesUl"></ul>
+    </div>
   </div>
 
   <!-- TV -->
@@ -90,11 +182,21 @@
       <span class="badge" id="tvEstado">EN ESPERA</span>
       <span id="tvQuorum" style="font-size:20px; font-weight:700;">Votos: 0 / 0</span>
     </div>
+    <div class="tv-label">Punto en votación</div>
     <div class="tv-title" id="tvPunto">Sin votación activa</div>
     <div class="grid3">
-      <div class="card" style="background:#14532d"><div class="num" id="cntOk">0</div><div>AFIRMATIVO</div></div>
-      <div class="card" style="background:#7f1d1d"><div class="num" id="cntNo">0</div><div>NEGATIVO</div></div>
-      <div class="card" style="background:#78350f"><div class="num" id="cntAbs">0</div><div>ABSTENCIÓN</div></div>
+      <div class="card" style="background:#14532d; border-color:#16a34a;">
+        <div class="num" id="cntOk">0</div>
+        <div>AFIRMATIVO</div>
+      </div>
+      <div class="card" style="background:#7f1d1d; border-color:#dc2626;">
+        <div class="num" id="cntNo">0</div>
+        <div>NEGATIVO</div>
+      </div>
+      <div class="card" style="background:#78350f; border-color:#d97706;">
+        <div class="num" id="cntAbs">0</div>
+        <div>ABSTENCIÓN</div>
+      </div>
     </div>
   </div>
 </div>
@@ -103,9 +205,8 @@
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
   import { getDatabase, ref, set, update, onValue, off, runTransaction, get } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
-  const EXEC_URL = "https://script.google.com/macros/s/AKfycbxnkF698Tv5ANrEpNiMgjoCJpXkcyK3gO7iHNW5thJMfQfixGiMARMQfJEcjCDDJRUZMw/exec";
+  const EXEC_URL = "https://script.google.com/macros/s/AKfycbzW5Q6yEhZ5Vq2Z4aTg58-GSsYhhYm_kD9fTurfV3u-OP55cle5SrWkNIVwC4lmxT2vyA/exec";
 
-  // REEMPLAZÁ ESTO CON TU CONFIG DE FIREBASE
   const FIREBASE_CONFIG = {
     apiKey: "AIzaSyABm7UGS9-pmmq61Saz5EoiR65Tre95LDY",
     authDomain: "votacion-recinto-2027.firebaseapp.com",
@@ -133,6 +234,7 @@
   window.toggleFullscreen = async () => {
     try {
       if (!document.fullscreenElement) {
+        verTV();
         await document.documentElement.requestFullscreen();
       } else {
         await document.exitFullscreen();
@@ -145,23 +247,79 @@
     document.getElementById("modoBadge").textContent = "MODO: TV RECINTO";
   };
 
-  window.logout = () => {
+  window.logout = async () => {
+    if (usuario && usuario.tipo === "DIPUTADO") {
+      try {
+        await set(ref(db, `presencia/${usuario.legajo}`), {
+          presente: false,
+          nombre: `${usuario.apellido}, ${usuario.nombre}`,
+          ts: Date.now()
+        });
+      } catch (_) {}
+    }
     usuario = null;
     document.body.classList.remove("tv-kiosk");
-    hide("dipCard"); hide("presCard"); hide("tvCard"); show("loginCard");
+    hide("dipCard"); hide("presCard"); hide("tvCard"); hide("listaPresentesBox"); show("loginCard");
     document.getElementById("modoBadge").textContent = "MODO: INGRESO";
   };
 
-  async function contarPresentes() {
+  async function obtenerPresentes() {
     const presSnap = await get(ref(db, "presencia"));
-    return presSnap.exists()
-      ? Object.values(presSnap.val()).filter(p => p && p.presente).length
-      : 36;
+    if (!presSnap.exists()) return [];
+    const obj = presSnap.val();
+    return Object.entries(obj)
+      .filter(([_, p]) => p && p.presente)
+      .map(([legajo, p]) => ({ legajo, nombre: p.nombre || `Legajo ${legajo}` }))
+      .sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
   }
 
   window.sincronizarPresentes = async () => {
-    const presentes = await contarPresentes();
-    document.getElementById("quorumInput").value = presentes;
+    const lista = await obtenerPresentes();
+    document.getElementById("quorumInput").value = lista.length;
+    if (!document.getElementById("listaPresentesBox").classList.contains("hidden")) {
+      renderListaPresentes(lista);
+    }
+  };
+
+  window.cargarListaPresentes = async () => {
+    const lista = await obtenerPresentes();
+    renderListaPresentes(lista);
+  };
+
+  function renderListaPresentes(lista) {
+    document.getElementById("listaPresentesTitulo").textContent = `Diputados presentes: ${lista.length}`;
+    const ul = document.getElementById("listaPresentesUl");
+    if (lista.length === 0) {
+      ul.innerHTML = `<li style="color:#94a3b8; justify-content:center;">Sin diputados presentes</li>`;
+      return;
+    }
+    ul.innerHTML = lista
+      .map(d => `<li><span>${d.nombre}</span><small style="color:#94a3b8;">Leg. ${d.legajo}</small></li>`)
+      .join("");
+  }
+
+  window.toggleListaPresentes = async () => {
+    const box = document.getElementById("listaPresentesBox");
+    if (box.classList.contains("hidden")) {
+      show("listaPresentesBox");
+      await window.cargarListaPresentes();
+    } else {
+      hide("listaPresentesBox");
+    }
+  };
+
+  window.limpiarPresentes = async () => {
+    if (!usuario || usuario.tipo !== "PRESIDENTE") return;
+    const presSnap = await get(ref(db, "presencia"));
+    if (presSnap.exists()) {
+      const updates = {};
+      Object.keys(presSnap.val()).forEach((legajo) => {
+        updates[`presencia/${legajo}/presente`] = false;
+      });
+      await update(ref(db), updates);
+    }
+    document.getElementById("quorumInput").value = 0;
+    renderListaPresentes([]);
   };
 
   window.login = async () => {
@@ -190,7 +348,7 @@
         });
         document.getElementById("dipPerfil").innerHTML = `
           <img src="${usuario.foto}" onerror="this.style.display='none'" />
-          <div><strong>${usuario.apellido}, ${usuario.nombre}</strong><br><small>${usuario.partido} · ${usuario.departamento}</small></div>
+          <div><strong>${usuario.apellido}, ${usuario.nombre}</strong><br><small style="color:#94a3b8;">${usuario.partido} · ${usuario.departamento}</small></div>
         `;
         show("dipCard");
         show("tvCard");
@@ -213,7 +371,7 @@
     if (!usuario || usuario.tipo !== "PRESIDENTE") return;
     const punto = document.getElementById("puntoInput").value.trim() || "Punto sin título";
     const manual = Number(document.getElementById("quorumInput").value);
-    const presentes = Number.isFinite(manual) && manual > 0 ? Math.floor(manual) : await contarPresentes();
+    const presentes = Number.isFinite(manual) && manual > 0 ? Math.floor(manual) : (await obtenerPresentes()).length;
 
     const id = "vot_" + Date.now();
     document.getElementById("actaEstado").textContent = "";
